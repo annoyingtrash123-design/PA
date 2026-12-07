@@ -136,12 +136,12 @@ const tests = {
     assert((await tile().locator(".part-chip.on").innerText()) === "Evening", "evening is chosen");
     assert((await tile().locator(".occ-sub").innerText()).includes("Evening"), "and the task says so");
     // At work: filed under Work and shown inside the work hours
-    await tile().locator('.part-chip:has-text("At work")').click();
+    await tile().locator('.part-chip:has-text("Work")').click();
     await page.waitForTimeout(150);
     assert((await tile().getAttribute("class")).includes("in-work"), "it sits inside the work band");
-    assert((await tile().locator(".part-chip.on").innerText()) === "At work", "At work is chosen");
+    assert((await tile().locator(".part-chip.on").innerText()) === "Work", "At work is chosen");
     // tapping the chosen one again clears it
-    await tile().locator('.part-chip:has-text("At work")').click();
+    await tile().locator('.part-chip:has-text("Work")').click();
     await page.waitForTimeout(150);
     assert((await tile().locator(".part-chip.on").count()) === 0, "cleared");
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

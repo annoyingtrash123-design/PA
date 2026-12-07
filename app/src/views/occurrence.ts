@@ -27,7 +27,7 @@ export function occurrenceTile(o: Occurrence, onChanged: () => void, onOpen: (o:
     { type: "button", class: "occ-main", onclick: () => onOpen(o) },
     h("div", { class: "occ-title" }, o.title),
     !o.done && o.brief?.first_step ? h("div", { class: "occ-step" }, `First step: ${o.brief.first_step}`) : null,
-    h("div", { class: "occ-sub" }, h("span", null, timeOrPart(o)), o.rolled_over_from ? chip("carried over", { icon: "redo", tone: "lav" }) : null, o.recurring ? icon("repeat", 13) : null),
+    h("div", { class: "occ-sub" }, h("span", null, isAtWork(o, !!opts.workDay) ? "At work" : timeOrPart(o)), o.rolled_over_from ? chip("carried over", { icon: "redo", tone: "lav" }) : null, o.recurring ? icon("repeat", 13) : null),
   );
   const row = h("div", { class: "occ-row" }, tick, dot(o.category?.color, 10), main);
   // one-off, unfinished: press and hold to move it to the next day (repeating tasks come back on their own)
@@ -51,7 +51,7 @@ export function occurrenceTile(o: Occurrence, onChanged: () => void, onOpen: (o:
     const workDay = !!opts.workDay;
     const atWork = isAtWork(o, workDay);
     const current = atWork ? "work" : o.part_of_day && o.part_of_day !== "anytime" ? o.part_of_day : "";
-    const choices: [string, string][] = [["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"], ...(workDay ? [["work", "At work"] as [string, string]] : [])];
+    const choices: [string, string][] = [["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"], ...(workDay ? [["work", "Work"] as [string, string]] : [])];
     const pick = (v: string) =>
       guard(() => {
         if (v === "work" && current === "work") {
@@ -66,7 +66,7 @@ export function occurrenceTile(o: Occurrence, onChanged: () => void, onOpen: (o:
     wrap.appendChild(
       h("div", { class: "part-pick", role: "group", "aria-label": `When: ${o.title}` },
         ...choices.map(([v, label]) =>
-          h("button", { type: "button", class: `part-chip ${v === current ? "on" : ""}`, "aria-pressed": String(v === current), onclick: () => pick(v) }, label))),
+          h("button", { type: "button", class: `part-chip ${v === current ? "on" : ""}`, "aria-pressed": String(v === current), "aria-label": v === "work" ? "At work" : label, onclick: () => pick(v) }, label))),
     );
   }
   if (o.checklist.length) {
