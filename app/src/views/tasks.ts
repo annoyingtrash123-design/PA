@@ -59,7 +59,8 @@ function briefBtn(redraw: () => void): HTMLElement | null {
   } catch {
     return null;
   }
-  if (!n) return null;
+  // always there, so it's clear where briefs come from; with nothing waiting it just says so
+  if (!n) return h("span", { class: "muted small", style: { alignSelf: "center" } }, "All tasks briefed");
   const b = button(n === 1 ? "Brief 1 task" : `Brief ${n} tasks`, async () => {
     b.setAttribute("disabled", "");
     b.textContent = "Briefing…";
