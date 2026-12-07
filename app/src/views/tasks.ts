@@ -3,7 +3,7 @@ import { onContextUpdate } from "../services/events";
 import { icon } from "../icons";
 import { button, card, chip, clear, h, holdButton, iconBtn, toast } from "../ui";
 import { addDays, dayMonth, longDay, mondayOf, WEEKDAY_SHORT, weekdayIndex } from "../util/dates";
-import { occurrenceTile } from "./occurrence";
+import { isAtWork, occurrenceTile } from "./occurrence";
 import { setTabAway, setTabReset } from "../util/back";
 import { openTaskDialog } from "./task-dialog";
 import type { Day, Occurrence } from "../types";
@@ -62,14 +62,14 @@ function dayCard(d: Day, redraw: () => void): HTMLElement {
   if (!d.items.length && !d.work) body.push(h("p", { class: "muted" }, "Nothing planned"));
   // merge the work band into the timed items by start time
   // untimed Work tasks belong inside the work hours: they sit just under the work band, indented
-  const atWork = (o: Occurrence) => !!d.work && !o.time && o.category?.name === "Work";
-  const entries: { key: string; o: Day["items"][number] | null }[] = d.items.map((o) => ({ key: atWork(o) ? `${d.work!.start}:w` : o.time ?? "99:99", o }));
+  const atWork = (o: Occurrence) => isAtWork(o, !!d.work);
+  const entries: { key: string; o: Day["items"][number] | null }[] = d.items.map((o) => ({ key: atWork(o) ? `${d.work!.start}:w` : o.time ?? `99:${({ morning: 1, afternoon: 2, evening: 3 } as Record<string, number>)[o.part_of_day ?? ""] ?? 4}`, o }));
   if (d.work) entries.push({ key: d.work.start, o: null });
   entries.sort((a, b) => (a.key === b.key ? (a.o ? 1 : 0) - (b.o ? 1 : 0) : a.key < b.key ? -1 : 1));
   for (const e of entries) {
     if (!e.o) body.push(h("div", { class: "work-band" }, icon("work", 18), `Work ${d.work!.start}-${d.work!.end}`));
     else {
-      const tile = occurrenceTile(e.o, redraw, (occ) => openTaskDialog({ date: occ.date, occ, onSaved: redraw }));
+      const tile = occurrenceTile(e.o, redraw, (occ) => openTaskDialog({ date: occ.date, occ, onSaved: redraw }), { workDay: !!d.work });
       if (atWork(e.o)) tile.classList.add("in-work");
       body.push(tile);
     }

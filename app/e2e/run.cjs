@@ -122,6 +122,30 @@ const tests = {
     await ctx.close();
   },
 
+  "each task has a Morning / Afternoon / Evening / At work picker": async (browser) => {
+    const { ctx, page, problems } = await newPage(browser, { when: MORNING });
+    await go(page, "#/tasks");
+    await addTask(page, "Sort the photo boxes");
+    const tile = () => page.locator(".card.today .occ", { hasText: "Sort the photo boxes" });
+    await tile().locator('.part-chip:has-text("Evening")').click();
+    await page.waitForTimeout(150);
+    assert((await tile().locator(".part-chip.on").innerText()) === "Evening", "evening is chosen");
+    assert((await tile().locator(".occ-sub").innerText()).includes("Evening"), "and the task says so");
+    // At work: filed under Work and shown inside the work hours
+    await tile().locator('.part-chip:has-text("At work")').click();
+    await page.waitForTimeout(150);
+    assert((await tile().getAttribute("class")).includes("in-work"), "it sits inside the work band");
+    assert((await tile().locator(".part-chip.on").innerText()) === "At work", "At work is chosen");
+    // tapping the chosen one again clears it
+    await tile().locator('.part-chip:has-text("At work")').click();
+    await page.waitForTimeout(150);
+    assert((await tile().locator(".part-chip.on").count()) === 0, "cleared");
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert(over <= 1, `fits the screen (${over}px over)`);
+    assert(!problems.length, `console problems: ${problems.join(" | ")}`);
+    await ctx.close();
+  },
+
   "press and hold moves a task to tomorrow; a tap does not": async (browser) => {
     const { ctx, page } = await newPage(browser, { when: MORNING });
     await go(page, "#/tasks");

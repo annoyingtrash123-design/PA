@@ -402,6 +402,12 @@ fn gym_line(p: &WorkoutPlan, day: &str) -> String {
     }
 }
 
+/// A task done at work, inside the work hours: a Work task on a work day with no clock time and no part of the day
+/// of its own (a Work task set to "evening" is done in the evening).
+pub fn is_at_work(o: &Occurrence, work_day: bool) -> bool {
+    work_day && o.time.is_none() && cat_name(o) == "Work" && (o.part_of_day.is_empty() || o.part_of_day == "anytime") && !is_routine(o)
+}
+
 /// The missed (clock-time) tasks that wait for a decision, in one sentence.
 fn missed_sentence(c: &Ctx) -> Option<String> {
     if c.missed.is_empty() {
@@ -429,7 +435,7 @@ fn missed_sentence(c: &Ctx) -> Option<String> {
 fn day_sentences(items: &[Occurrence], info: &DayInfo, lead: &str) -> Vec<String> {
     let work_day = info.work.is_some();
     let open: Vec<&Occurrence> = items.iter().filter(|o| !o.done).collect();
-    let at_work = |o: &Occurrence| work_day && o.time.is_none() && cat_name(o) == "Work" && !is_routine(o);
+    let at_work = |o: &Occurrence| is_at_work(o, work_day);
     let mut mine: Vec<&Occurrence> = open.iter().filter(|o| !is_routine(o) && !at_work(o)).cloned().collect();
     mine.sort_by(|a, b| match (&a.time, &b.time) {
         (Some(x), Some(y)) => x.cmp(y),
@@ -491,7 +497,7 @@ fn morning_template(c: &Ctx) -> String {
     } else if !fixed.is_empty() {
         p2.push(format!("The fixed points are {}, so the rest fits around those.", join(&fixed)));
     }
-    let loose: Vec<&Occurrence> = open.iter().filter(|o| o.time.is_none() && !(work_day && cat_name(o) == "Work")).cloned().collect();
+    let loose: Vec<&Occurrence> = open.iter().filter(|o| o.time.is_none() && !is_at_work(o, work_day)).cloned().collect();
     let long = loose.iter().filter(|o| is_big(o)).max_by_key(|o| taskbrain::typical(o).map(|t| t.max).unwrap_or(45)).cloned();
     let quick: Vec<String> = loose.iter().filter(|o| !is_big(o)).map(|o| taskvoice::inline_phrase(o)).collect();
     if let Some(o) = long {
@@ -817,7 +823,7 @@ fn context_text(c: &Ctx, weather: &Option<Weather>) -> String {
         Some(_) => s.push_str(&digest::weather_line(weather, "never quote a percentage")),
         None => s.push_str("Weather: unavailable (do not mention it)\n"),
     }
-    let list = |items: &[Occurrence]| -> String {
+    let list = |items: &[Occurrence], work_hours: bool| -> String {
         if items.is_empty() {
             return "  (nothing scheduled)\n".into();
         }
@@ -825,6 +831,7 @@ fn context_text(c: &Ctx, weather: &Option<Weather>) -> String {
         for i in items {
             let when = match &i.time {
                 Some(t) => format!("at {}", say_time(t)),
+                None if is_at_work(i, work_hours) => "untimed, at work (inside the work hours)".to_string(),
                 None => format!("untimed, {}", i.part_of_day),
             };
             let steps = if i.checklist.is_empty() { String::new() } else { format!("; steps: {}", i.checklist.iter().map(|x| x.text.as_str()).collect::<Vec<_>>().join(", ")) };
@@ -873,7 +880,7 @@ fn context_text(c: &Ctx, weather: &Option<Weather>) -> String {
         s.push_str(&format!("On this day: {}\n", if c.on_this_day { "yes" } else { "no" }));
     }
     if c.kind == Kind::Morning {
-        s.push_str(&format!("Yesterday's items (done flags; mention what got done by name, kindly):\n{}", list(&c.yesterday)));
+        s.push_str(&format!("Yesterday's items (done flags; mention what got done by name, kindly):\n{}", list(&c.yesterday, false)));
     }
     if !c.missed.is_empty() {
         let m: Vec<String> = c.missed.iter().take(3).map(|o| format!("{} (from {}{})", o.title, parse_date(&o.date).map(weekday_name).unwrap_or_default(), o.time.as_deref().map(|t| format!(" at {}", say_time(t))).unwrap_or_default())).collect();
@@ -881,7 +888,7 @@ fn context_text(c: &Ctx, weather: &Option<Weather>) -> String {
     }
     match c.kind {
         Kind::Morning | Kind::Evening => {
-            s.push_str(&format!("Today's items in order (each flagged done or not; do not quote totals):\n{}", list(&c.items)));
+            s.push_str(&format!("Today's items in order (each flagged done or not; do not quote totals):\n{}", list(&c.items, c.info.work.is_some())));
             if let Some(k) = daynote::key_task(&c.items).filter(|k| !k.done) {
                 s.push_str(&format!("Suggested key task to name as the one to watch: {}\n", item_phrase(k)));
             }
@@ -894,7 +901,7 @@ fn context_text(c: &Ctx, weather: &Option<Weather>) -> String {
                 _ => s.push_str("Workout today: none planned\n"),
             }
             if let Some((wd, items, w)) = &c.tomorrow {
-                s.push_str(&format!("Tomorrow is {wd}:\n{}", list(items)));
+                s.push_str(&format!("Tomorrow is {wd}:\n{}", list(items, c.tomorrow_info.work.is_some())));
                 if let Some(p) = w {
                     s.push_str(&format!("Tomorrow's workout: {}\n", plan(p)));
                 }

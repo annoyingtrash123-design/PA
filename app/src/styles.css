@@ -296,3 +296,8 @@ a.link { color: var(--lav); }
 .ex-list-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); color: inherit; font: inherit; padding: 10px 0; cursor: pointer; text-align: left; }
 .ex-list-row:first-of-type { border-top: 0; }
 .ex-list-row.alt { padding-left: 14px; }
+
+/* the Morning / Afternoon / Evening / At work picker under a task */
+.part-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px 52px; }
+.part-chip { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12.5px; min-height: 30px; cursor: pointer; }
+.part-chip.on { background: var(--lav-soft); border-color: var(--lav); color: var(--text); }

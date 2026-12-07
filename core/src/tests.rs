@@ -2388,3 +2388,18 @@ fn old_states_get_their_notes_turned_into_alternatives() {
     assert_eq!(n, 4);
     assert_eq!(st.version, crate::model::STATE_VERSION);
 }
+
+#[test]
+fn a_work_task_with_its_own_part_of_the_day_is_done_then_not_at_work() {
+    let mut a = App::new(TODAY);
+    let t = a.post("/api/tasks", json!({"title": "Add compliance notes to Excel", "date": TODAY, "category_id": "auto"}));
+    let b = a.get(&format!("/api/briefing?kind=morning&date={TODAY}"));
+    assert!(b["template_text"].as_str().unwrap().contains("At work, between"), "{}", b["template_text"]);
+    assert!(b["user_prompt"].as_str().unwrap().contains("at work (inside the work hours)"));
+    // set to the evening: no longer an at-work task
+    a.req("PUT", &format!("/api/tasks/{}/part", t["id"]), json!({"part_of_day": "evening"}));
+    let b = a.get(&format!("/api/briefing?kind=morning&date={TODAY}"));
+    let text = b["template_text"].as_str().unwrap();
+    assert!(!text.contains("At work, between") && text.contains("adding the compliance notes to Excel"), "{text}");
+    assert!(b["user_prompt"].as_str().unwrap().contains("untimed, evening"));
+}
