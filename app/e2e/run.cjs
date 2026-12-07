@@ -26,6 +26,8 @@ const plain = (text) => JSON.stringify({ candidates: [{ content: { parts: [{ tex
 function gemini(calls, fail = {}) {
   return async (route) => {
     const req = route.request();
+    // the model list (Miranda asks for the fast model's real name): offer none, so the chosen model is used
+    if (req.url().includes("/models?")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ models: [] }) });
     const body = JSON.parse(req.postData() || "{}");
     const system = body.systemInstruction?.parts?.[0]?.text || "";
     const kind = system.includes("three short opening parts") ? "opening" : system.includes("NEWS:") ? "news" : "day";

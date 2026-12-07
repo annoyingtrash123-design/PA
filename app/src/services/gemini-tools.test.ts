@@ -105,3 +105,27 @@ describe("thinking settings", () => {
     expect(sent[2]).toEqual({ thinkingLevel: "low" });
   });
 });
+
+describe("the fast model", () => {
+  it("picks Google's newest plain flash-lite model, by its real name", async () => {
+    const { pickLite } = await import("./gemini");
+    const m = (name: string, methods = ["generateContent"]) => ({ name: `models/${name}`, supportedGenerationMethods: methods });
+    expect(pickLite([m("gemini-3.8-flash"), m("gemini-2.5-flash-lite"), m("gemini-3.5-flash-lite-preview-09"), m("gemini-3.5-flash-lite"), m("gemini-3.5-flash-lite-tts")])).toBe("gemini-3.5-flash-lite");
+    expect(pickLite([m("gemini-3.8-flash")])).toBeNull();
+  });
+  it("summaries go to the fast model first, and fall back to the chosen model if it fails", async () => {
+    const store = new Map<string, string>([["pa-gemini-key", "k"]]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (u: string) => {
+      if (u.includes("/models?")) return new Response(JSON.stringify({ models: [{ name: "models/gemini-3.5-flash-lite", supportedGenerationMethods: ["generateContent"] }] }));
+      const model = /models\/([^:]+):/.exec(u)![1];
+      asked.push(model);
+      return model.includes("lite") ? bad("model is having a moment") : ok("hello from the main model");
+    });
+    const t = await generate({ system: "s", user: "u", fast: true, bypassBudget: true });
+    expect(t).toBe("hello from the main model");
+    expect(asked[0]).toBe("gemini-3.5-flash-lite");
+    expect(asked.length).toBe(2);
+  });
+});

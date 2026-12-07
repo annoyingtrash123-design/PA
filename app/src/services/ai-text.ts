@@ -271,7 +271,7 @@ export function getBriefing(kind: Kind, date: string, opts: { force?: boolean } 
     const recent = await recentTexts(kind, date);
     let why: Why | null = null;
     const dayJob = (async () => {
-      const ask = async (extra: string) => judgeReply(await generate({ system: prep.system_prompt, user: prep.user_prompt + recentBlock(recent, 1500) + extra, maxTokens: DAY_MAX_TOKENS, stream: true, tag: `${kind} day` }), false, hasStats);
+      const ask = async (extra: string) => judgeReply(await generate({ system: prep.system_prompt, user: prep.user_prompt + recentBlock(recent, 1500) + extra, maxTokens: DAY_MAX_TOKENS, stream: true, tag: `${kind} day`, fast: true }), false, hasStats);
       let j = await ask("");
       // one retry (it read out counts), only while the allowance is comfortable
       if (!j.r && remaining(d) > LOW_BUDGET) j = await ask(RETRY_NOTE);
@@ -282,7 +282,7 @@ export function getBriefing(kind: Kind, date: string, opts: { force?: boolean } 
     });
     const openingJob: Promise<AiParts | null> =
       morning && prep.opening
-        ? generate({ system: prep.opening.system_prompt, user: prep.opening.user_prompt + recentBlock(recent, 600), json: true, maxTokens: 1024, tag: "morning opening" })
+        ? generate({ system: prep.opening.system_prompt, user: prep.opening.user_prompt + recentBlock(recent, 600), json: true, maxTokens: 1024, tag: "morning opening", fast: true })
             .then((raw) => {
               const o = parseOpeningJson(raw);
               return o && !hasStats([o.greeting, o.weather_comment, o.affirmation].filter(Boolean).join("\n")) ? o : null;
@@ -291,7 +291,7 @@ export function getBriefing(kind: Kind, date: string, opts: { force?: boolean } 
         : Promise.resolve(null);
     let newsWhy: string | null = null;
     const newsJob: Promise<StoredNews | null> = prep.news
-      ? generate({ system: prep.news.system_prompt, user: prep.news.user_prompt, json: true, maxTokens: 2048, stream: true, tag: `${kind} news` })
+      ? generate({ system: prep.news.system_prompt, user: prep.news.user_prompt, json: true, maxTokens: 2048, stream: true, tag: `${kind} news`, fast: true })
           .then((raw) => {
             const text = parseNewsJson(raw);
             // it counts only if it quotes the headlines (normalised) as given

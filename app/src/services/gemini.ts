@@ -180,6 +180,8 @@ export interface GenerateOptions {
   stream?: boolean;
   /** what this request is for ("day", "opening", "news"…), shown in the Settings log */
   tag?: string;
+  /** use Google's fastest model (the newest "flash-lite"), falling back to the chosen model if there is none */
+  fast?: boolean;
 }
 
 const NO_URL_TOOL = "pa-no-url-context";
@@ -503,6 +505,54 @@ export function pickFlash(models: { name?: string; supportedGenerationMethods?: 
   return ok[0] ?? null;
 }
 
+/** Pick the newest "flash-lite" text model (fast, light thinking, high free limits) from a ListModels reply. */
+export function pickLite(models: { name?: string; supportedGenerationMethods?: string[] }[]): string | null {
+  const ok = models
+    .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+    .map((m) => String(m.name ?? "").replace(/^models\//, ""))
+    .filter((n) => /^gemini-\d+(\.\d+)?-flash-lite/.test(n) && !/tts|image|audio|live|embedding/.test(n));
+  const ver = (n: string) => parseFloat(n.replace(/^gemini-/, "")) || 0;
+  // newest version first; a plain name before "-preview" / dated variants of the same version
+  ok.sort((a, b) => ver(b) - ver(a) || Number(/preview|exp/.test(a)) - Number(/preview|exp/.test(b)) || a.length - b.length);
+  return ok[0] ?? null;
+}
+
+// the fast model's real name, asked from Google (not guessed) and remembered for a week
+const FAST_KEY = "pa-fast-model";
+const FAST_TTL_MS = 7 * 24 * 3600 * 1000;
+let fastMissing = false;
+export async function fastModel(key: string): Promise<string | null> {
+  try {
+    const j = JSON.parse(localStorage.getItem(FAST_KEY) || "null");
+    if (j && typeof j.name === "string" && Date.now() - j.at < FAST_TTL_MS) return j.name || null;
+  } catch {
+    // ask again
+  }
+  if (fastMissing) return null;
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const name = pickLite(Array.isArray(j?.models) ? j.models : []);
+    try {
+      localStorage.setItem(FAST_KEY, JSON.stringify({ name: name ?? "", at: Date.now() }));
+    } catch {
+      // fine
+    }
+    if (!name) fastMissing = true;
+    return name;
+  } catch {
+    return null;
+  }
+}
+const forgetFast = () => {
+  try {
+    localStorage.removeItem(FAST_KEY);
+  } catch {
+    // fine
+  }
+};
+
 async function newestFlash(key: string, not: string): Promise<string | null> {
   const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
   if (!res.ok) return null;
@@ -518,8 +568,22 @@ async function newestFlash(key: string, not: string): Promise<string | null> {
 export async function generate(o: GenerateOptions): Promise<string> {
   const key = o.key ?? getKey();
   if (!key) throw new GeminiError("No Gemini key saved");
-  const model = o.model ?? getModel();
   const explicit = o.model !== undefined || o.key !== undefined; // the Test key button: no fallback, no main/lite switching
+  // the fast path: Google's fastest model by its real name; if it fails, the chosen model gets one go
+  if (o.fast && !explicit && !isPaused(Date.now())) {
+    const fast = await fastModel(key);
+    if (fast && fast !== getModel()) {
+      if (!o.bypassBudget && remaining(budgetDate()) <= 0) throw blocked(`Today's AI allowance (${DAILY_BUDGET} requests) is used up`);
+      try {
+        return await callModel(o, fast, key);
+      } catch (e) {
+        if (e instanceof GeminiError && modelGone(e)) forgetFast();
+        // out of quota on the fast model too, or the allowance just ran out: nothing more to try
+        if (e instanceof GeminiError && (e.blocked || (e.quota && remaining(budgetDate()) <= 0))) throw e;
+      }
+    }
+  }
+  const model = o.model ?? getModel();
   const now = Date.now();
   if (isPaused(now)) throw blocked(quotaMessage(getPausedUntil(), now), getPausedUntil());
   if (!o.bypassBudget && remaining(budgetDate()) <= 0) throw blocked(`Today's AI allowance (${DAILY_BUDGET} requests) is used up`);
