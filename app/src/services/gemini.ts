@@ -106,7 +106,7 @@ function parseStrict(raw: string): boolean {
   }
 }
 
-function parseJsonObject(raw: string): Record<string, unknown> | null {
+export function parseJsonObject(raw: string): Record<string, unknown> | null {
   const s = stripFences(raw);
   const tryParse = (x: string): unknown => {
     try {
@@ -182,6 +182,8 @@ export interface GenerateOptions {
   tag?: string;
   /** use Google's fastest model (the newest "flash-lite"), falling back to the chosen model if there is none */
   fast?: boolean;
+  /** not counted against the daily summaries' allowance (and not blocked by it) */
+  uncounted?: boolean;
 }
 
 const NO_URL_TOOL = "pa-no-url-context";
@@ -386,6 +388,9 @@ async function callModel(o: GenerateOptions, model: string, key: string): Promis
 
 /** One counted HTTP round trip to a model (with the thinking-setting retry). Throws GeminiError. */
 async function callModelOnce(o: GenerateOptions, model: string, key: string): Promise<string> {
+  // requests outside the daily summaries' allowance (the task briefs) aren't counted against it
+  const count = () => void (o.uncounted || recordUse(budgetDate()));
+  const uncount = () => void (o.uncounted || unrecordUse(budgetDate()));
   const generationConfig: Record<string, unknown> = { temperature: 0.8, maxOutputTokens: o.maxTokens ?? 4096 };
   const useTool = !!o.readLinks && !urlToolRefused(model);
   // JSON mode and tools don't always mix: with the tool on, the reply is parsed leniently instead
@@ -411,7 +416,7 @@ async function callModelOnce(o: GenerateOptions, model: string, key: string): Pr
   o.signal?.addEventListener("abort", () => ctl.abort());
   let res: Response;
   try {
-    recordUse(budgetDate());
+    count();
     res = await post(model, key, body, ctl.signal, stream);
     // a model that doesn't accept this thinking setting: step down to the next lightest one it does accept
     while (!res.ok && res.status === 400 && step < ladder.length - 1) {
@@ -420,7 +425,7 @@ async function callModelOnce(o: GenerateOptions, model: string, key: string): Pr
       step++;
       setThinkStep(model, step);
       applyThinking();
-      recordUse(budgetDate());
+      count();
       res = await post(model, key, body, ctl.signal, stream);
     }
     // a model that doesn't offer the URL tool: remember it and ask once more without it
@@ -430,23 +435,23 @@ async function callModelOnce(o: GenerateOptions, model: string, key: string): Pr
         rememberUrlToolRefused(model);
         delete body.tools;
         if (o.json) generationConfig.responseMimeType = "application/json";
-        recordUse(budgetDate());
+        count();
         res = await post(model, key, body, ctl.signal, stream);
       }
     }
     // Google is overloaded right now (503 and friends): it didn't count, so wait a moment and try once more
     if (!res.ok && isBusy(res.status)) {
-      unrecordUse(budgetDate());
+      uncount();
       await new Promise((r) => setTimeout(r, BUSY_RETRY_MS));
-      recordUse(budgetDate());
+      count();
       res = await post(model, key, body, ctl.signal, stream);
-      if (!res.ok && isBusy(res.status)) unrecordUse(budgetDate());
+      if (!res.ok && isBusy(res.status)) uncount();
     }
   } catch (e) {
     clearTimeout(timer);
     clearTimeout(cap);
     // the request never reached Google (no connection): it didn't count
-    if (!ctl.signal.aborted) unrecordUse(budgetDate());
+    if (!ctl.signal.aborted) uncount();
     const err = new GeminiError(ctl.signal.aborted ? "Gemini took too long to answer (nothing came back at all)" : `Couldn't reach Gemini (${(e as Error).message})`);
     err.network = !ctl.signal.aborted;
     throw err;

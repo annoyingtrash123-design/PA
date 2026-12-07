@@ -26,6 +26,7 @@ export function occurrenceTile(o: Occurrence, onChanged: () => void, onOpen: (o:
     "button",
     { type: "button", class: "occ-main", onclick: () => onOpen(o) },
     h("div", { class: "occ-title" }, o.title),
+    !o.done && o.brief?.first_step ? h("div", { class: "occ-step" }, `First step: ${o.brief.first_step}`) : null,
     h("div", { class: "occ-sub" }, h("span", null, timeOrPart(o)), o.rolled_over_from ? chip("carried over", { icon: "redo", tone: "lav" }) : null, o.recurring ? icon("repeat", 13) : null),
   );
   const row = h("div", { class: "occ-row" }, tick, dot(o.category?.color, 10), main);

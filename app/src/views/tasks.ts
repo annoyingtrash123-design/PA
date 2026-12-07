@@ -4,6 +4,8 @@ import { icon } from "../icons";
 import { button, card, chip, clear, h, holdButton, iconBtn, toast } from "../ui";
 import { addDays, dayMonth, longDay, mondayOf, WEEKDAY_SHORT, weekdayIndex } from "../util/dates";
 import { isAtWork, occurrenceTile } from "./occurrence";
+import { hasKey } from "../services/cache";
+import { runBriefs } from "../services/task-briefs";
 import { setTabAway, setTabReset } from "../util/back";
 import { openTaskDialog } from "./task-dialog";
 import type { Day, Occurrence } from "../types";
@@ -26,7 +28,7 @@ export function renderTasks(root: HTMLElement): () => void {
       window.scrollTo(0, 0);
     };
     const out: (HTMLElement | null)[] = [
-      h("div", { class: "row", style: { justifyContent: "flex-end" } }, button("New task", () => openTaskDialog({ date: today(), onSaved: draw }), { kind: "tonal", icon: "add" })),
+      h("div", { class: "row", style: { justifyContent: "flex-end", gap: "8px" } }, briefBtn(draw), button("New task", () => openTaskDialog({ date: today(), onSaved: draw }), { kind: "tonal", icon: "add" })),
       h("div", { class: "weekbar" }, iconBtn("left", "Previous week", () => go(-1)), h("div", { class: "mid" }, h("h2", { class: "title-sm", style: { fontSize: "17px" } }, `${dayMonth(week)} - ${dayMonth(end)}`), h("p", { class: "muted small" }, isThis ? "This week" : week.slice(0, 4))), iconBtn("right", "Next week", () => go(1))),
       isThis ? null : h("div", { class: "row", style: { justifyContent: "center" } }, button("This week", () => { week = thisWeek(); draw(); }, { kind: "outline", icon: "event" })),
       missed.length ? missedCard(missed, draw) : null,
@@ -46,6 +48,30 @@ export function renderTasks(root: HTMLElement): () => void {
   });
   draw();
   return onContextUpdate(draw);
+}
+
+/** "Brief 3 tasks": one AI request for every task waiting for a brief (not counted against the daily summaries). */
+function briefBtn(redraw: () => void): HTMLElement | null {
+  if (!hasKey()) return null;
+  let n = 0;
+  try {
+    n = api<{ count: number }>("GET", "/api/briefs/count").count;
+  } catch {
+    return null;
+  }
+  if (!n) return null;
+  const b = button(n === 1 ? "Brief 1 task" : `Brief ${n} tasks`, async () => {
+    b.setAttribute("disabled", "");
+    b.textContent = "Briefing…";
+    try {
+      const k = await runBriefs({ auto: false });
+      toast(k ? `${k} task${k === 1 ? "" : "s"} briefed` : "Nothing new to brief just now");
+    } catch {
+      toast("Couldn't brief them just now. Try again later.");
+    }
+    redraw();
+  }, { kind: "outline", icon: "insights" });
+  return b;
 }
 
 function dayCard(d: Day, redraw: () => void): HTMLElement {

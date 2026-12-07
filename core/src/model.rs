@@ -74,6 +74,34 @@ pub struct Task {
     /// how long the person says it takes, in minutes (None: Miranda guesses)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+    /// what the task involves, worked out once (the evening AI pass, or the person), used by every summary
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<Brief>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct Brief {
+    /// one plain sentence: what it actually involves
+    #[serde(default)]
+    pub involves: String,
+    /// a concrete first action
+    #[serde(default)]
+    pub first_step: String,
+    /// a realistic total, travel and waiting included
+    #[serde(default)]
+    pub minutes: Option<u32>,
+    /// morning | afternoon | evening | work | anytime
+    #[serde(default)]
+    pub best_part: String,
+    /// the goal it helps with
+    #[serde(default)]
+    pub goal_id: Option<i64>,
+    /// "ai" or "you"
+    #[serde(default)]
+    pub source: String,
+    /// the title it was made for (a renamed task gets a new brief)
+    #[serde(default)]
+    pub title: String,
 }
 
 fn anytime() -> String {

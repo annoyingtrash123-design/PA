@@ -1,7 +1,7 @@
 // Add / edit task dialog.
 import { api, ApiError, assistantName, getState } from "../core";
 import { icon } from "../icons";
-import { button, confirmDialog, field, h, openModal, select, textInput, toast, toggle } from "../ui";
+import { button, confirmDialog, field, h, muted, openModal, select, textInput, toast, toggle } from "../ui";
 import { derivePart, TIME_RE, WEEKDAY_SHORT } from "../util/dates";
 import { PART_LABELS } from "../util/nextup";
 import type { Occurrence, Task } from "../types";
@@ -43,6 +43,20 @@ export function openTaskDialog(opts: { date: string; occ?: Occurrence; onSaved: 
   };
   title.addEventListener("input", showReading);
   showReading();
+  // Miranda's brief (made in the evening pass): what it involves, the first step, the goal it helps; editable
+  const br = task?.brief && task.brief.title.trim().toLowerCase() === (task.title ?? "").trim().toLowerCase() ? task.brief : null;
+  const goals = state.goals.filter((g) => g.status === "active");
+  const fInvolves = h("textarea", { class: "input", rows: 2, placeholder: "What it involves" }, br?.involves ?? "") as HTMLTextAreaElement;
+  const fStep = textInput(br?.first_step ?? "", { placeholder: "The first step" });
+  const fGoal = select([["", "No goal"], ...goals.map((g): [string, string] => [String(g.id), g.title])], br?.goal_id ? String(br.goal_id) : "");
+  const briefMeta = br ? [br.minutes ? `about ${br.minutes} min` : "", br.best_part && br.best_part !== "anytime" ? `best ${br.best_part === "work" ? "at work" : `in the ${br.best_part}`}` : "", br.source === "you" ? "written by you" : "from Miranda"].filter(Boolean).join(" · ") : "";
+  const briefBox = occ
+    ? h("div", { class: "stack brief-box", style: { gap: "8px" } },
+        h("span", { class: "field-label" }, "Miranda's brief"),
+        br ? null : muted("Miranda fills this in after the evening wind-down. You can write it yourself too."),
+        fInvolves, field("First step", fStep), field("Helps with", fGoal), briefMeta ? muted(briefMeta) : null)
+    : null;
+  const briefChanged = () => fInvolves.value.trim() !== (br?.involves ?? "") || fStep.value.trim() !== (br?.first_step ?? "") || fGoal.value !== (br?.goal_id ? String(br.goal_id) : "");
   const catValue = !occ || t.category_auto ? "auto" : t.category_id ? String(t.category_id) : "none";
   const category = select([["auto", "Auto (let the assistant pick)"], ["none", "No category"], ...state.categories.map((c): [string, string] => [String(c.id), c.name])], catValue);
   const notes = h("textarea", { class: "input", rows: 2, placeholder: "Anything to remember" }, t.notes ?? "") as HTMLTextAreaElement;
@@ -115,6 +129,13 @@ export function openTaskDialog(opts: { date: string; occ?: Occurrence; onSaved: 
     } catch (e) {
       return fail(e instanceof ApiError ? e.message : String(e));
     }
+    if (occ && briefChanged() && (fInvolves.value.trim() || fStep.value.trim() || fGoal.value)) {
+      try {
+        api("POST", "/api/briefs", { source: "you", briefs: [{ id: saved.id, involves: fInvolves.value.trim(), first_step: fStep.value.trim(), minutes: br?.minutes ?? null, best_part: br?.best_part ?? "anytime", goal_id: fGoal.value ? Number(fGoal.value) : null }] });
+      } catch {
+        // the task itself saved; the brief can be edited again
+      }
+    }
     m.close();
     let msg = "Saved";
     if (body.category_id === "auto") {
@@ -147,6 +168,7 @@ export function openTaskDialog(opts: { date: string; occ?: Occurrence; onSaved: 
     field("Category", category),
     field("How long does it take?", length),
     field("Notes", notes),
+    briefBox,
     field("Repeat", repeat), dayRow,
     h("div", { class: "stack", style: { gap: "8px" } }, h("span", { class: "field-label" }, "Checklist (optional)"), itemsCol, button("Add checklist item", () => addItem(), { kind: "text", icon: "add"})),
     err,

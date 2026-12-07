@@ -39,6 +39,7 @@ export interface Task {
   checklist: ChecklistItem[];
   /** how long the person says it takes, in minutes (absent: Miranda guesses) */
   minutes?: number | null;
+  brief?: Brief | null;
 }
 
 export interface Occurrence {
@@ -50,6 +51,8 @@ export interface Occurrence {
   category: Category | null;
   notes: string;
   minutes?: number | null;
+  /** what it involves, worked out once (the evening pass, or you) */
+  brief?: Brief | null;
   recurring: boolean;
   rolled_over_from: string | null;
   done: boolean;
@@ -152,6 +155,16 @@ export interface TemplateExercise {
   assisted?: boolean;
   /** what can be done instead (the workout's Swap button) */
   alternatives?: { exercise_id?: number; name: string; start_weight?: number | null }[];
+}
+
+export interface Brief {
+  involves: string;
+  first_step: string;
+  minutes?: number | null;
+  best_part: string;
+  goal_id?: number | null;
+  source: string;
+  title: string;
 }
 
 export interface Pb {

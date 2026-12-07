@@ -18,6 +18,7 @@ macro_rules! style_guide {
 }
 /// The style guide as a constant (for tests and callers).
 pub const STYLE_GUIDE: &str = style_guide!();
+pub mod brief;
 pub mod briefing;
 pub mod daynote;
 pub mod digest;

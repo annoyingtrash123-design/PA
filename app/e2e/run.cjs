@@ -30,7 +30,7 @@ function gemini(calls, fail = {}) {
     if (req.url().includes("/models?")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ models: [] }) });
     const body = JSON.parse(req.postData() || "{}");
     const system = body.systemInstruction?.parts?.[0]?.text || "";
-    const kind = system.includes("three short opening parts") ? "opening" : system.includes("NEWS:") ? "news" : "day";
+    const kind = system.includes("short briefs") ? "briefs" : system.includes("three short opening parts") ? "opening" : system.includes("NEWS:") ? "news" : "day";
     calls.push(kind);
     // a dropped connection for the first N requests (the phone has just woken up)
     if (fail.drop > 0) {
@@ -40,7 +40,11 @@ function gemini(calls, fail = {}) {
     if (fail[kind]) return route.fulfill({ status: fail[kind], contentType: "application/json", body: JSON.stringify({ error: { message: "nope" } }) });
     const stream = req.url().includes("streamGenerateContent");
     let text;
-    if (kind === "opening") text = JSON.stringify({ greeting: "Morning, you. Kettle's on in spirit.", weather_comment: null, affirmation: "A gentle one today, so take the doctor's visit at your own pace." });
+    if (kind === "briefs") {
+      const user = body.contents?.[0]?.parts?.[0]?.text || "";
+      const ids = [...user.matchAll(/id (\d+): "/g)].map((m) => Number(m[1]));
+      text = JSON.stringify({ briefs: ids.map((id) => ({ id, involves: "A short practical job.", first_step: "Find one good overview article", minutes: 30, best_part: "evening", goal_id: null })) });
+    } else if (kind === "opening") text = JSON.stringify({ greeting: "Morning, you. Kettle's on in spirit.", weather_comment: null, affirmation: "A gentle one today, so take the doctor's visit at your own pace." });
     else if (kind === "news") {
       const user = body.contents?.[0]?.parts?.[0]?.text || "";
       const titles = [...user.matchAll(/Headline, quote exactly: (.*)\n/g)].map((m) => m[1].trim());
@@ -365,6 +369,37 @@ const tests = {
       await page.waitForTimeout(400);
     }
     assert(calls.length <= n + 3, `reopening the app makes at most one more automatic attempt (was ${n}, now ${calls.length})`);
+    await ctx.close();
+  },
+
+  "after the wind-down, one uncounted request briefs every waiting task": async (browser) => {
+    const calls = [];
+    const { ctx, page, problems } = await newPage(browser, { when: "2026-11-10T21:30:00+11:00", key: "test-key", geminiHandler: gemini(calls) });
+    await go(page, "#/tasks");
+    await addTask(page, "Learn about black mass", { date: "2026-11-11" });
+    await addTask(page, "Sort the photo boxes", { date: "2026-11-11" });
+    await go(page, "#/");
+    await page.waitForFunction(() => document.querySelector('[data-testid="source-label"]')?.textContent?.startsWith("Written by"), null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    assert(calls.filter((c) => c === "briefs").length === 1, `one brief request for both tasks: ${calls.join(",")}`);
+    await go(page, "#/tasks");
+    const t = await text(page);
+    assert((t.match(/First step: Find one good overview article/g) || []).length === 2, `both tasks show their first step:\n${t.slice(0, 900)}`);
+    // the task window shows the brief
+    await page.click('.occ-main:has-text("Learn about black mass")');
+    assert((await page.locator('.sheet-overlay textarea[placeholder="What it involves"]').inputValue()) === "A short practical job.", "the brief is in the task window");
+    assert((await page.locator(".sheet-overlay").innerText()).includes("about 30 min · best in the evening · from Miranda"), "with its time and best time");
+    await page.click('.sheet-overlay button:has-text("Cancel")');
+    // not counted against the summaries' allowance (the wind-down used 2)
+    await go(page, "#/settings");
+    if (!/AI writing today/.test(await text(page))) await page.click('button.collapse-head:has-text("AI (Gemini)")');
+    const usage = (await text(page)).match(/AI writing today: \d+ of \d+/)?.[0];
+    assert(usage === "AI writing today: 2 of 12", `briefs aren't counted: ${usage}`);
+    // nothing left to brief: no second request on the next visit
+    await go(page, "#/");
+    await page.waitForTimeout(500);
+    assert(calls.filter((c) => c === "briefs").length === 1, "only once a day");
+    assert(!problems.length, `console problems: ${problems.join(" | ")}`);
     await ctx.close();
   },
 

@@ -6,6 +6,7 @@ import { affirmationFor, getBriefing, refreshNews, templateBriefing, templateDig
 import { sourceLabel } from "../services/ai-reason";
 import { sourcesLine } from "../services/news";
 import { hasKey } from "../services/cache";
+import { maybeRunBriefs } from "../services/task-briefs";
 import { onContextUpdate } from "../services/events";
 import { icon, weatherIconName } from "../icons";
 import { button, card, chip, clear, h, readAloud, segmented, toast } from "../ui";
@@ -197,6 +198,8 @@ export function renderHome(root: HTMLElement): () => void {
     if (my !== token) return;
     await show(b ?? tpl ?? templateBriefing(kind!, date), date);
     shown = `${kind}:${date}`;
+    // once the summary is on screen: the day's one task-brief pass (after the wind-down, or next morning if missed)
+    maybeRunBriefs(kind!);
   };
 
   const segHolder = h("div", { class: "row", style: { justifyContent: "center" } });

@@ -2403,3 +2403,42 @@ fn a_work_task_with_its_own_part_of_the_day_is_done_then_not_at_work() {
     assert!(!text.contains("At work, between") && text.contains("adding the compliance notes to Excel"), "{text}");
     assert!(b["user_prompt"].as_str().unwrap().contains("untimed, evening"));
 }
+
+#[test]
+fn task_briefs_are_made_once_in_one_batch_and_used_by_the_summaries() {
+    let mut a = App::new(TODAY);
+    let g = a.post("/api/goals", json!({"title": "Take TOPIK 6 exam", "horizon": "medium"}));
+    let t1 = a.post("/api/tasks", json!({"title": "Learn about black mass", "date": TODAY}));
+    let t2 = a.post("/api/tasks", json!({"title": "Book TOPIK", "date": "2026-11-04"}));
+    a.post("/api/tasks", json!({"title": "Far away", "date": "2026-12-30"}));
+    a.post("/api/tasks", json!({"title": "Plan tomorrow", "recurrence": {"kind": "daily"}}));
+    // one request covers every task waiting, within the next week; routines are skipped
+    let p = a.get("/api/briefs/pending");
+    let ids: Vec<i64> = p["tasks"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    assert_eq!(ids, vec![t1["id"].as_i64().unwrap(), t2["id"].as_i64().unwrap()]);
+    let up = p["user_prompt"].as_str().unwrap();
+    assert!(up.contains(&format!("id {}: Take TOPIK 6 exam", g["id"])) && up.contains("\"Learn about black mass\""), "{up}");
+    // the reply is stored, trimmed and checked (unknown goal and task ids are dropped)
+    let r = a.post("/api/briefs", json!({"briefs": [
+        {"id": t1["id"], "involves": "Reading up on the history of the black mass, for a work piece.", "first_step": "Find one good overview article", "minutes": 45, "best_part": "evening", "goal_id": 999},
+        {"id": t2["id"], "involves": "Registering for the TOPIK exam online.", "first_step": "Check the registration dates", "minutes": 15.4, "best_part": "lunchtime", "goal_id": g["id"]},
+        {"id": 424242, "involves": "x"}
+    ]}));
+    assert_eq!(r["stored"], 2);
+    assert_eq!(a.get("/api/briefs/count")["count"], 0);
+    let st = a.st();
+    let b2 = st.tasks.iter().find(|t| t.id == t2["id"].as_i64().unwrap()).unwrap().brief.clone().unwrap();
+    assert_eq!((b2.minutes, b2.best_part.as_str(), b2.goal_id), (Some(15), "anytime", g["id"].as_i64()));
+    // the summary's context carries the brief
+    let b = a.get(&format!("/api/briefing?kind=morning&date={TODAY}"));
+    let up = b["user_prompt"].as_str().unwrap();
+    assert!(up.contains("involves: Reading up on the history of the black mass") && up.contains("first step: Find one good overview article") && up.contains("best done: evening"), "{up}");
+    // the brief's time is used for the length too
+    assert!(up.contains("Learn about black mass") && up.contains("about 45 minutes"), "{up}");
+    // a brief the person wrote is never overwritten by the AI; a renamed task needs a new one
+    a.post("/api/briefs", json!({"source": "you", "briefs": [{"id": t1["id"], "involves": "My own words", "first_step": "Start"}]}));
+    a.post("/api/briefs", json!({"briefs": [{"id": t1["id"], "involves": "AI words"}]}));
+    assert_eq!(a.st().tasks.iter().find(|t| t.id == t1["id"].as_i64().unwrap()).unwrap().brief.as_ref().unwrap().involves, "My own words");
+    a.req("PUT", &format!("/api/tasks/{}", t2["id"]), json!({"title": "Book TOPIK exam", "date": "2026-11-04"}));
+    assert_eq!(a.get("/api/briefs/count")["count"], 1);
+}

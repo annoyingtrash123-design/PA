@@ -66,6 +66,12 @@ fn title_words(o: &Occurrence) -> Vec<String> {
 }
 
 /// A routine or planning habit (as opposed to a meaningful appointment, meeting or errand).
+/// A repeating task's title that reads as a routine or planning habit (no need to brief those).
+pub fn is_routine_title(title: &str) -> bool {
+    let w: Vec<String> = title.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect();
+    w.iter().any(|x| ["routine", "plan", "planning", "review", "journal", "reflect", "wind", "tidy"].contains(&x.as_str()))
+}
+
 pub fn is_routine(o: &Occurrence) -> bool {
     let w = title_words(o);
     let has = |k: &[&str]| w.iter().any(|x| k.contains(&x.as_str()));

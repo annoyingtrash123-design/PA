@@ -847,7 +847,8 @@ fn context_text(c: &Ctx, weather: &Option<Weather>) -> String {
                 None if is_big(i) => "; looks bigger".to_string(),
                 None => "; looks quick".to_string(),
             };
-            o.push_str(&format!("  - {} ({when}; done: {}{cat}{routine}{size}{notes}{steps}{roll})\n", i.title, if i.done { "yes" } else { "no" }));
+            let brief = crate::brief::context_line(i, &c.goals);
+            o.push_str(&format!("  - {} ({when}; done: {}{cat}{routine}{size}{notes}{steps}{roll}{brief})\n", i.title, if i.done { "yes" } else { "no" }));
         }
         o
     };

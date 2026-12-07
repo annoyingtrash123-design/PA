@@ -332,6 +332,7 @@ pub fn sample_data(env: &mut Env) -> Value {
             recurrence: t.rec.clone(),
             checklist,
             minutes: None,
+            brief: None,
         });
         added_tasks += 1;
     }

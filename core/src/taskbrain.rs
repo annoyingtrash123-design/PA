@@ -196,8 +196,10 @@ pub fn category_for(title: &str) -> Option<&'static str> {
 /// How long a task takes: what the person said (on the task), else the table's guess.
 pub fn typical(o: &Occurrence) -> Option<Typical> {
     let guess = typical_for(&o.title);
-    match o.minutes {
-        Some(m) if m > 0 => Some(Typical { min: m, max: m, outing: guess.is_some_and(|g| g.outing), what: guess.map(|g| g.what).unwrap_or("that one"), set_by_user: true }),
+    match (o.minutes, o.brief.as_ref().and_then(|b| b.minutes)) {
+        (Some(m), _) if m > 0 => Some(Typical { min: m, max: m, outing: guess.is_some_and(|g| g.outing), what: guess.map(|g| g.what).unwrap_or("that one"), set_by_user: true }),
+        // the brief's estimate (it already includes travel)
+        (_, Some(m)) if m > 0 && guess.is_none() => Some(Typical { min: m, max: m, outing: false, what: "that one", set_by_user: false }),
         _ => guess,
     }
 }

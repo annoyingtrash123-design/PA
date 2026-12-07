@@ -301,3 +301,6 @@ a.link { color: var(--lav); }
 .part-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px 52px; }
 .part-chip { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12.5px; min-height: 30px; cursor: pointer; }
 .part-chip.on { background: var(--lav-soft); border-color: var(--lav); color: var(--text); }
+
+.occ-step { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.brief-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }

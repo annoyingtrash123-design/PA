@@ -315,6 +315,7 @@ pub fn create_task(env: &mut Env, b: TaskIn) -> Res<Task> {
     env.st.tasks.push(Task {
         id,
         minutes,
+        brief: None,
         title: c.title,
         date: c.date,
         time: c.time,
@@ -464,6 +465,8 @@ pub struct Occurrence {
     pub notes: String,
     /// how long the person says it takes (minutes); None: Miranda guesses
     pub minutes: Option<u32>,
+    /// what it involves (when worked out), see model::Brief
+    pub brief: Option<crate::model::Brief>,
     pub recurring: bool,
     pub rolled_over_from: Option<String>,
     pub done: bool,
@@ -661,6 +664,7 @@ pub fn resolve_items(st: &State, start: NaiveDate, n: i64) -> Vec<(NaiveDate, Ve
                 category: t.category_id.and_then(|c| st.categories.iter().find(|x| x.id == c).cloned()),
                 notes: t.notes.clone(),
                 minutes: t.minutes,
+                brief: t.brief.clone().filter(|b| b.title.trim().eq_ignore_ascii_case(t.title.trim())),
                 recurring: t.recurrence.is_some(),
                 rolled_over_from: if t.recurrence.is_none() { st.rolled_over.get(&tid.to_string()).cloned() } else { None },
                 done: st.completions.contains_key(&format!("{tid}|{key}")),
